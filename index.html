@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Soada Collection BD</title>
+<meta property="og:title" content="Soada Collection BD">
+<meta property="og:description" content="ফ্যাশন ও ঘরের নিত্যপ্রয়োজনীয় পণ্য | সারা বাংলাদেশে ডেলিভারি">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:Arial,sans-serif;background:#f4f6fa;color:#222}
+header{background:#12326b;color:#fff;padding:16px;text-align:center}
+header h1{font-size:22px}
+header p{font-size:13px;opacity:.85;margin-top:4px}
+.bar{display:flex;gap:8px;padding:12px;flex-wrap:wrap;max-width:1100px;margin:auto}
+.bar input,.bar select{flex:1;min-width:140px;padding:10px;border:1px solid #ccc;border-radius:8px;font-size:15px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:12px;padding:12px;max-width:1100px;margin:auto}
+.card{background:#fff;border-radius:12px;overflow:hidden;box-shadow:0 2px 6px rgba(0,0,0,.08);display:flex;flex-direction:column}
+.card img{width:100%;aspect-ratio:1/1;object-fit:cover;background:#ddd}
+.info{padding:10px;display:flex;flex-direction:column;gap:5px;flex:1}
+.name{font-weight:bold;font-size:14px}
+.rating{color:#e8a200;font-size:13px}
+.price{color:#0a8a3a;font-weight:bold;font-size:16px}
+.desc{font-size:12px;color:#555;flex:1}
+.btns{display:flex;gap:6px;margin-top:6px}
+.btns button{flex:1;padding:8px 4px;border:none;border-radius:8px;font-size:12px;cursor:pointer;color:#fff}
+.order{background:#25a244}
+.share{background:#1877f2}
+.empty{text-align:center;padding:30px;color:#777}
+.more{display:block;margin:15px auto 30px;padding:12px 28px;border:none;border-radius:8px;background:#12326b;color:#fff;font-size:15px;cursor:pointer}
+</style>
+</head>
+<body>
+<header>
+<h1>Soada Collection BD</h1>
+<p>ফ্যাশন ও ঘরের নিত্যপ্রয়োজনীয় পণ্য | সারা বাংলাদেশে ডেলিভারি</p>
+</header>
+
+<div class="bar">
+<input id="search" type="text" placeholder="পণ্য খুঁজুন...">
+<select id="cat"><option value="">সব ক্যাটাগরি</option></select>
+</div>
+
+<div class="grid" id="grid"></div>
+<button class="more" id="more" style="display:none">আরও দেখুন</button>
+
+<script>
+// ====== এখানে আপনার WhatsApp নম্বর বসান ======
+const WHATSAPP_NUMBER = "8801XXXXXXXXX";
+
+// ====== Google Sheet দিলে এখানে লিংক বসান, না দিলে নিচের নমুনা পণ্য দেখাবে ======
+const SHEET_CSV_URL = "";
+
+// নমুনা পণ্য (পরে মুছে দিতে পারেন)
+const SAMPLE = [
+{id:1,name:"স্টাইলিশ হুডি",category:"ফ্যাশন",price:850,rating:4.5,description:"নরম কাপড়ের আরামদায়ক হুডি। সব সাইজ পাওয়া যায়।",image:"https://via.placeholder.com/400?text=Hoodie"},
+{id:2,name:"ক্যাজুয়াল টি-শার্ট",category:"ফ্যাশন",price:350,rating:4.2,description:"১০০% কটন, দৈনন্দিন ব্যবহারের জন্য।",image:"https://via.placeholder.com/400?text=T-Shirt"},
+{id:3,name:"রান্নাঘরের সেট",category:"ঘরের পণ্য",price:1200,rating:4.8,description:"টেকসই ও সুন্দর ডিজাইনের কিচেন সেট।",image:"https://via.placeholder.com/400?text=Kitchen"}
+];
+
+let products = [];
+let shown = 0;
+const PAGE = 24;
+const grid = document.getElementById("grid");
+const moreBtn = document.getElementById("more");
+const search = document.getElementById("search");
+const cat = document.getElementById("cat");
+
+function parseCSV(text){
+  const rows=[];let row=[],cell="",q=false;
+  for(let i=0;i<text.length;i++){
+    const c=text[i];
+    if(q){ if(c==='"'&&text[i+1]==='"'){cell+='"';i++} else if(c==='"'){q=false} else cell+=c }
+    else if(c==='"') q=true;
+    else if(c===','){row.push(cell);cell=""}
+    else if(c==='\n'){row.push(cell);rows.push(row);row=[];cell=""}
+    else if(c!=='\r') cell+=c;
+  }
+  if(cell||row.length){row.push(cell);rows.push(row)}
+  const head=rows.shift().map(h=>h.trim().toLowerCase());
+  return rows.filter(r=>r.length>1).map((r,i)=>{
+    const o={};head.forEach((h,j)=>o[h]=(r[j]||"").trim());
+    o.id=o.id||(i+1);o.price=Number(o.price)||0;o.rating=Number(o.rating)||0;return o;
+  });
+}
+
+async function load(){
+  if(SHEET_CSV_URL){
+    try{const r=await fetch(SHEET_CSV_URL);products=parseCSV(await r.text())}
+    catch(e){products=SAMPLE}
+  } else products=SAMPLE;
+  const cats=[...new Set(products.map(p=>p.category).filter(Boolean))];
+  cats.forEach(c=>{const o=document.createElement("option");o.value=c;o.textContent=c;cat.appendChild(o)});
+  render(true);
+  const id=new URLSearchParams(location.search).get("id");
+  if(id){search.value="";const p=products.find(x=>String(x.id)===id);if(p){products=[p,...products.filter(x=>x!==p)];render(true)}}
+}
+
+function filtered(){
+  const s=search.value.toLowerCase(),c=cat.value;
+  return products.filter(p=>(!c||p.category===c)&&(!s||(p.name+" "+(p.description||"")).toLowerCase().includes(s)));
+}
+
+function stars(r){const f=Math.round(r);return "★".repeat(f)+"☆".repeat(5-f)+" ("+r+")"}
+
+function render(reset){
+  const list=filtered();
+  if(reset){grid.innerHTML="";shown=0}
+  const next=list.slice(shown,shown+PAGE);
+  next.forEach(p=>{
+    const d=document.createElement("div");d.className="card";
+    d.innerHTML=`<img loading="lazy" src="${p.image}" alt=""><div class="info"><div class="name">${p.name}</div><div class="rating">${stars(p.rating)}</div><div class="price">৳ ${p.price}</div><div class="desc">${p.description||""}</div><div class="btns"><button class="order">অর্ডার করুন</button><button class="share">শেয়ার</button></div></div>`;
+    d.querySelector(".order").onclick=()=>{
+      const msg=`আসসালামু আলাইকুম, আমি এই পণ্যটি অর্ডার করতে চাই:\n${p.name}\nদাম: ৳${p.price}`;
+      window.open(`https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(msg)}`,"_blank");
+    };
+    d.querySelector(".share").onclick=()=>{
+      const link=location.origin+location.pathname+"?id="+encodeURIComponent(p.id);
+      window.open(`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(link)}`,"_blank");
+    };
+    grid.appendChild(d);
+  });
+  shown+=next.length;
+  moreBtn.style.display=shown<list.length?"block":"none";
+  if(!list.length)grid.innerHTML='<div class="empty">কোনো পণ্য পাওয়া যায়নি</div>';
+}
+
+search.oninput=()=>render(true);
+cat.onchange=()=>render(true);
+moreBtn.onclick=()=>render(false);
+load();
+</script>
+</body>
+</html>
